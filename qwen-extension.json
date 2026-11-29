@@ -1,0 +1,20 @@
+{
+  "name": "pi-apex-forge",
+  "version": "0.1.0",
+  "description": "Oracle APEX app builder: design system, compiler-truth APEXLang patterns, a deterministic lint gate, and a preview-only deploy path.",
+  "contextFileName": "QWEN.md",
+  "mcpServers": {
+    "apex-forge": {
+      "command": "node",
+      "args": [
+        "--experimental-strip-types",
+        "--no-warnings",
+        "${extensionPath}/src/mcp.ts"
+      ],
+      "cwd": "${extensionPath}",
+      "timeout": 30000
+    }
+  },
+  "commands": "commands",
+  "skills": "skills"
+}

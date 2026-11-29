@@ -1,0 +1,18 @@
+services:
+  apex:
+    image: sxfwang/oracle26ai-apex-ords:26-26.1
+    container_name: apex-dev
+    hostname: apex-dev
+    restart: unless-stopped
+    environment:
+      - ORACLE_PWD=Apex#Dev2026
+    ports:
+      - "1521:1521"
+      - "8080:8080"
+    volumes:
+      - apex_oradata:/opt/oracle/oradata
+      - apex_ords_config:/opt/oracle/ords/config
+
+volumes:
+  apex_oradata:
+  apex_ords_config:

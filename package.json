@@ -1,0 +1,58 @@
+{
+  "name": "pi-apex-forge",
+  "version": "0.1.0",
+  "description": "Oracle APEX app builder for Pi. Design-first skills, compiler-truth APEXLang patterns, a deterministic lint gate, and a gated deploy path.",
+  "keywords": [
+    "pi-package",
+    "oracle",
+    "oracle-apex",
+    "apexlang",
+    "plsql"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "extensions",
+    "src",
+    "skills",
+    "prompts",
+    "themes",
+    "commands",
+    "rules",
+    "qwen-extension.json",
+    "QWEN.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/apex.ts"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts/*.md"
+    ],
+    "themes": [
+      "./themes/*.json"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@types/node": "^22.10.0",
+    "typebox": "*",
+    "typescript": "^5.7.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --experimental-strip-types test/lint.test.ts && node --experimental-strip-types test/package.test.ts && node --experimental-strip-types test/mcp.test.ts && node --experimental-strip-types test/extension.test.ts"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
