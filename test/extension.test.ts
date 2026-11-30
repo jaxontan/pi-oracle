@@ -155,9 +155,20 @@ await test("apex_example cuts one real Oracle block for the app's release", asyn
 });
 
 await test("apex_validate refuses to claim a pass without SQLcl", async () => {
-  const output = await run("apex_validate", { path: appDir });
-  assert.match(output, /APEX VALIDATE/);
-  assert.match(output, /NOT VERIFIED/);
+  const previousPath = process.env.PATH;
+  const previousSqlclBin = process.env.SQLCL_BIN;
+  try {
+    process.env.PATH = "";
+    delete process.env.SQLCL_BIN;
+    const output = await run("apex_validate", { path: appDir });
+    assert.match(output, /APEX VALIDATE/);
+    assert.match(output, /NOT VERIFIED/);
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    if (previousSqlclBin === undefined) delete process.env.SQLCL_BIN;
+    else process.env.SQLCL_BIN = previousSqlclBin;
+  }
 });
 
 await test("apex_deploy previews by default and refuses a real import", async () => {
