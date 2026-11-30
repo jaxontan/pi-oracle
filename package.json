@@ -1,7 +1,7 @@
 {
   "name": "pi-apex-forge",
-  "version": "0.1.0",
-  "description": "Oracle APEX app builder for Pi. Design-first skills, compiler-truth APEXLang patterns, a deterministic lint gate, and a gated deploy path.",
+  "version": "0.2.0",
+  "description": "Oracle APEX app builder for Pi. Uses Oracle's official APEXLang skills for syntax, adds an offline inventory gate, a design system, and a gated deploy path.",
   "keywords": [
     "pi-package",
     "oracle",
@@ -17,12 +17,9 @@
     "skills",
     "prompts",
     "themes",
-    "commands",
-    "rules",
-    "qwen-extension.json",
-    "QWEN.md",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "scripts"
   ],
   "pi": {
     "extensions": [
@@ -50,7 +47,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --experimental-strip-types test/lint.test.ts && node --experimental-strip-types test/package.test.ts && node --experimental-strip-types test/mcp.test.ts && node --experimental-strip-types test/extension.test.ts"
+    "test": "node --experimental-strip-types test/lint.test.ts && node --experimental-strip-types test/inventory.test.ts && node --experimental-strip-types test/package.test.ts && node --experimental-strip-types test/extension.test.ts",
+    "oracle:sync": "node scripts/sync-oracle-skills.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -1,3 +1,13 @@
+# Local APEX 26.x + ORDS for running imports and opening pages.
+#
+# Caveats:
+# - This is a community image (sxfwang/oracle26ai-apex-ords), not an Oracle
+#   image. Review it before use; Oracle Database Free licence terms apply.
+# - The password comes from your environment, never from this file:
+#     PowerShell:  $env:APEX_DB_PASSWORD = "<strong password>"; docker compose up -d
+#     bash:        APEX_DB_PASSWORD='<strong password>' docker compose up -d
+# - You do NOT need this to compile: `apex validate` runs without a database
+#   (locally with SQLcl, or in the CI compile job).
 services:
   apex:
     image: sxfwang/oracle26ai-apex-ords:26-26.1
@@ -5,10 +15,10 @@ services:
     hostname: apex-dev
     restart: unless-stopped
     environment:
-      - ORACLE_PWD=Apex#Dev2026
+      - ORACLE_PWD=${APEX_DB_PASSWORD:?Set APEX_DB_PASSWORD before docker compose up}
     ports:
-      - "1521:1521"
-      - "8080:8080"
+      - "127.0.0.1:1521:1521"
+      - "127.0.0.1:8080:8080"
     volumes:
       - apex_oradata:/opt/oracle/oradata
       - apex_ords_config:/opt/oracle/ords/config

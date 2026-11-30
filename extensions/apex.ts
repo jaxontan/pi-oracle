@@ -1,7 +1,8 @@
 // APEX Forge for Pi: an Oracle APEX builder that spends context on the design
 // decision, not on re-deriving APEXLang. Every tool returns a compact report.
-// Tool logic lives in src/actions.ts so the MCP server shares it exactly.
+// Tool logic lives in src/actions.ts so it is testable without Pi.
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -11,6 +12,8 @@ import { Type } from "typebox";
 import {
   clamp,
   deployPreview,
+  exampleText,
+  skillsLine,
   inspectApp,
   lintTree,
   patternsText,
@@ -20,6 +23,7 @@ import {
   versionLine,
 } from "../src/actions.ts";
 import { lintApp, readApxVersion, resolveAppDir } from "../src/lint.ts";
+import { findOracleSkills, PACKAGE_ROOT } from "../src/oracle.ts";
 import { deployApp } from "../src/sqlcl.ts";
 
 function text(value: string) {
@@ -88,10 +92,30 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    name: "apex_example",
+    label: "APEX Example",
+    description:
+      "Cut one real APEXLang block out of Oracle's example applications for this app's APEX release: the authoritative shape for a component. Use before writing any report, form, item, button, process, validation, dynamic action, LOV, list, or authorization. Example: component=region type=interactiveReport.",
+    parameters: Type.Object({
+      component: Type.String({
+        description: "componentType as written in .apx: region, pageItem, button, process, validation, dynamicAction, computation, branch, authorization, lov, list ...",
+      }),
+      type: Type.Optional(
+        Type.String({ description: "Value of the block's `type:` property, e.g. interactiveReport, form, textField, executeCode." }),
+      ),
+      contains: Type.Optional(Type.String({ description: "Only blocks containing this text." })),
+      path: Type.Optional(Type.String({ description: "App directory, to pick the release. Defaults to cwd." })),
+    }),
+    async execute(_toolCallId, params) {
+      return text(exampleText(params));
+    },
+  });
+
+  pi.registerTool({
     name: "apex_patterns",
     label: "APEX Patterns",
     description:
-      "List the proven APEXLang patterns, or load exactly one (app-shell, page, region-static, region-report, form-item, button, process-plsql, authorization-scheme, kpi-row, empty-state). Use instead of asking for a syntax dump.",
+      "APEX Forge's designed regions that use brand.css: hero, kpi-row, card-grid, empty-state, status-pill. Omit name to list them. For standard components use apex_example instead.",
     parameters: Type.Object({
       name: Type.Optional(
         Type.String({ description: "Pattern name. Omit to list names and one-line summaries." }),
@@ -106,7 +130,7 @@ export default function (pi: ExtensionAPI) {
     name: "apex_scaffold",
     label: "APEX Scaffold",
     description:
-      "Create a new APEXLang app tree: app shell, designed home page, login page, brand.css design system, and a requirement template. Refuses to overwrite existing files unless force is true.",
+      "Create a new APEXLang project from Oracle's own starter app (example-0 for the chosen release), then layer the brand.css design system, a designed home page, and a requirement template. Writes <dir>/app (import tree) and <dir>/design. Refuses to overwrite unless force is true.",
     parameters: Type.Object({
       name: Type.String({
         description: "App name, lowercase words with hyphens. Becomes the directory and identifier.",
@@ -116,7 +140,7 @@ export default function (pi: ExtensionAPI) {
         Type.String({ description: "Target directory. Defaults to ./<name>." }),
       ),
       version: Type.Optional(
-        Type.String({ description: "APEX APEXLang version lock. Defaults to 26.2.0." }),
+        Type.String({ description: "APEX release, 26.1 or 26.2 (whatever Oracle's installed skills cover). Defaults to 26.2." }),
       ),
       force: Type.Optional(Type.Boolean({ description: "Overwrite existing files." })),
     }),
@@ -197,6 +221,28 @@ export default function (pi: ExtensionAPI) {
             : "Import failed. Read the first ORA- line, fix the tree, re-run apex_lint, then retry.",
         ].join("\n"),
       );
+    },
+  });
+
+  pi.registerCommand("apex-setup", {
+    description: "Install or refresh Oracle's APEXLang skills (pinned) and report what is ready",
+    handler: async (_args, ctx) => {
+      const script = path.join(PACKAGE_ROOT, "scripts", "sync-oracle-skills.mjs");
+      ctx.ui.notify("Fetching Oracle's APEXLang skills (about 24 MB, needs git)...", "info");
+      const run = spawnSync(process.execPath, [script], { encoding: "utf8" });
+      const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
+      const ok = run.status === 0 && findOracleSkills().available;
+      pi.sendMessage({
+        customType: "apex-setup",
+        content: [
+          `APEX SETUP  ${ok ? "READY" : "FAILED"}`,
+          output,
+          "",
+          `oracle   ${skillsLine()}`,
+          ok ? "Run /reload so Pi registers Oracle's skills." : "Fix the error above (git on PATH, network to github.com), then retry.",
+        ].join("\n"),
+        display: true,
+      });
     },
   });
 
@@ -322,7 +368,16 @@ export default function (pi: ExtensionAPI) {
     };
   });
 
+  // Oracle's skills are not copied into this package: register them where they are.
+  pi.on("resources_discover", async () => {
+    const skills = findOracleSkills();
+    return skills.available && skills.apexDir ? { skillPaths: [skills.apexDir] } : {};
+  });
+
   pi.on("session_start", async (_event, ctx) => {
+    if (!findOracleSkills().available) {
+      ctx.ui.notify("APEX Forge: Oracle's APEXLang skills are not installed. Run /apex-setup.", "warning");
+    }
     const dir = resolveAppDir(process.cwd());
     if (!dir) return;
     const version = readApxVersion(dir);

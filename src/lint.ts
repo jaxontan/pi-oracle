@@ -8,6 +8,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { checkTree, loadInventory } from "./inventory.ts";
+import { findOracleSkills, inventoryDir } from "./oracle.ts";
+
 export type Severity = "error" | "warn";
 
 export interface Finding {
@@ -48,6 +51,8 @@ export interface LintReport {
   errors: number;
   warnings: number;
   checks: number;
+  /** Oracle component-inventory gate: checked, or why it could not run. */
+  inventory: { status: "checked" | "unavailable"; version?: string; errors: number; note?: string };
   score: number;
   grade: "designed" | "shippable" | "draft" | "unshippable";
   tokens: Token[];
@@ -365,16 +370,9 @@ export function lintApp(appDir: string): LintReport {
           1,
         );
       }
-      if (regions > 0 && staticIds === 0) {
-        add(
-          "static-id-missing",
-          "warn",
-          file,
-          `Page ${number} has ${regions} region(s) and no staticId, so JavaScript and Dynamic Actions have no stable anchor.`,
-          "Give the interactive region a semantic staticId, for example staticId: p1-orders-report.",
-          1,
-        );
-      }
+      // No staticId rule: in APEXLang the component identifier (`region orders (`)
+      // is the static ID. A `staticId:` property under appearance does not exist
+      // and fails Oracle's inventory, so the old rule pushed models into errors.
     }
   }
 
@@ -484,6 +482,30 @@ export function lintApp(appDir: string): LintReport {
     }
   }
 
+  // Correctness against Oracle's own component inventory.
+  let inventory: LintReport["inventory"] = { status: "unavailable", errors: 0 };
+  const mmd = readApxVersion(root);
+  const skills = findOracleSkills();
+  const invDir = mmd ? inventoryDir(skills, mmd) : undefined;
+  if (!skills.available) {
+    inventory.note = skills.reason;
+  } else if (!mmd) {
+    inventory.note = "No .apex/apexlang.json, so the APEX release is unknown.";
+  } else if (!invDir) {
+    inventory.note = `Oracle's skills have no inventory for ${mmd}. Do not substitute another release.`;
+  } else {
+    const inv = loadInventory(invDir);
+    const invFindings = checkTree(inv, root);
+    for (const finding of invFindings) {
+      add(finding.rule, finding.severity, path.join(root, finding.file), finding.message, finding.fix, finding.line);
+    }
+    inventory = {
+      status: "checked",
+      version: inv.version,
+      errors: invFindings.filter((finding) => finding.severity === "error").length,
+    };
+  }
+
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const warnings = findings.filter((finding) => finding.severity === "warn").length;
   const score = Math.max(0, Math.min(100, 100 - errors * 15 - warnings * 5));
@@ -497,7 +519,8 @@ export function lintApp(appDir: string): LintReport {
     findings,
     errors,
     warnings,
-    checks: 15,
+    checks: inventory.status === "checked" ? 20 : 15,
+    inventory,
     score,
     grade,
     tokens,
@@ -516,6 +539,11 @@ export function formatReport(report: LintReport, options: { verbose?: boolean } 
       `  (${report.errors} error, ${report.warnings} warn, ${report.checks} rules)`,
   );
   lines.push(`app    ${report.appDir}`);
+  lines.push(
+    report.inventory.status === "checked"
+      ? `oracle inventory ${report.inventory.version}: ${report.inventory.errors === 0 ? "PASS" : `FAIL (${report.inventory.errors} error)`}`
+      : `oracle inventory: NOT CHECKED - ${report.inventory.note ?? "unavailable"}`,
+  );
   lines.push(
     `tree   ${report.apxFiles} .apx file(s) | ${report.pages.length} page(s) | ` +
       `${report.tokens.length} brand token(s) | ${report.brandCss ?? "no brand.css"}`,
@@ -545,13 +573,17 @@ export function formatReport(report: LintReport, options: { verbose?: boolean } 
     }
   } else {
     lines.push("");
-    lines.push("No findings. Line endings, BOM, markup hygiene, page identity, brand layer, and contrast are clean.");
+    lines.push(
+      report.inventory.status === "checked"
+        ? "No findings. Syntax shape, component types, groups, properties, and enums match Oracle's inventory; format, page identity, brand layer, and contrast are clean."
+        : "No findings in the house rules. Component syntax was NOT checked against Oracle's inventory.",
+    );
   }
 
   lines.push("");
   lines.push(
     verdict === "PASS"
-      ? "Static gate passed. This is not a compile check: run apex_validate before calling the app buildable."
+      ? "Static gate passed. This is not a compile: run apex_validate (SQLcl) or the CI compile job before calling the app buildable."
       : "Fix every ERROR above, then re-run. Warnings are design debt, not style opinions.",
   );
   return lines.join("\n");

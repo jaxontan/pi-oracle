@@ -1,0 +1,65 @@
+# Two jobs:
+#   test     typecheck + all tests, including the Oracle-inventory gate
+#   compile  real SQLcl `apex validate` on a scaffolded app per APEX release,
+#            with every brand pattern on a page. No database needed.
+#
+# This is how the package gets compiler evidence without SQLcl or Java on
+# anyone's laptop. Run it manually (Actions -> CI -> Run workflow) to compile
+# your own app tree by passing its path.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      app_path:
+        description: "Optional: path to an APEXLang app dir in this repo to compile"
+        required: false
+        default: ""
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run oracle:sync
+      - run: npm run typecheck
+      - run: npm test
+
+  compile:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run oracle:sync
+      - name: Install SQLcl (latest, public download)
+        run: |
+          curl -fsSL -o sqlcl.zip https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-latest.zip
+          unzip -q sqlcl.zip -d "$RUNNER_TEMP"
+          echo "SQLCL_BIN=$RUNNER_TEMP/sqlcl/bin/sql" >> "$GITHUB_ENV"
+      - name: SQLcl version
+        run: echo "exit" | "$SQLCL_BIN" -V || echo "exit" | "$SQLCL_BIN" /nolog
+      - name: apex validate (scaffold + brand patterns, every release)
+        if: ${{ github.event.inputs.app_path == '' }}
+        run: node --experimental-strip-types --no-warnings scripts/compile-check.ts
+      - name: apex validate (your app)
+        if: ${{ github.event.inputs.app_path != '' }}
+        env:
+          APP_PATH: ${{ github.event.inputs.app_path }}
+        run: node --experimental-strip-types --no-warnings scripts/compile-check.ts "$APP_PATH"

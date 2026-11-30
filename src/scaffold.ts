@@ -1,9 +1,17 @@
-// Scaffold a new APEXLang app tree from the same shapes a real export uses.
-// The output is deliberately small: an app shell, a designed home page, a login
-// page, the brand layer, and a requirement template the user owns.
+// Scaffold a new APEXLang app tree.
+//
+// The base is Oracle's own "Basic APEXLang template" (example-0 in the
+// apexlang-MAJOR-MINOR-example-applications skill): a complete, unedited 26.x
+// export with theme, authentication, lists, breadcrumbs, a global page, and a
+// login page. That base is compiler-proven by Oracle. APEX Forge only layers
+// on top: the app identity, the brand.css design system, a designed home page,
+// and a requirement template the user owns. Every layered .apx file is checked
+// against Oracle's component inventory in the tests.
 
 import fs from "node:fs";
 import path from "node:path";
+
+import { exampleAppDir, findOracleSkills, type OracleSkills } from "./oracle.ts";
 
 const FENCE = "```";
 
@@ -11,45 +19,27 @@ export interface ScaffoldOptions {
   directory: string;
   name: string;
   title?: string;
+  /** Full mmdVersion or a release such as "26.2". Defaults to the template's. */
   version?: string;
   force?: boolean;
+  skills?: OracleSkills;
 }
 
 export interface ScaffoldResult {
   appDir: string;
   created: string[];
   skipped: string[];
+  template?: string;
+  mmdVersion?: string;
+  problem?: string;
 }
 
-function identifier(name: string): string {
+export function identifier(name: string): string {
   const id = name
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
   return id.length > 0 ? id : "APEX_APP";
-}
-
-function applicationApk(name: string, title: string): string {
-  return [
-    `app ${identifier(name)} (`,
-    `    name: ${title}`,
-    "    navigation {",
-    "        homeUrl: {",
-    "            page: 1",
-    "        }",
-    "        loginUrl: {",
-    "            page: LOGIN",
-    "        }",
-    "    }",
-    "    css {",
-    "        fileUrls: #APP_FILES#css/brand.css?v=#APP_VERSION#",
-    "    }",
-    "    runtime {",
-    "        allowFeedback: true",
-    "    }",
-    ")",
-    "",
-  ].join("\n");
 }
 
 function homePage(name: string, title: string): string {
@@ -67,7 +57,7 @@ function homePage(name: string, title: string): string {
     "    }",
     "",
     "    region hero (",
-    "        name Welcome",
+    "        name: Welcome",
     "        type: staticContent",
     "        source {",
     "            htmlCode:",
@@ -78,7 +68,6 @@ function homePage(name: string, title: string): string {
     '                  <p class="brand-hero-lede">',
     "                    Replace this line with the one job this app does for its user.",
     "                  </p>",
-    '                  <a class="brand-button" href="f?p=&APP_ID.:1:&SESSION.">Start here</a>',
     "                </section>",
     `                ${FENCE}`,
     "        }",
@@ -87,17 +76,13 @@ function homePage(name: string, title: string): string {
     "            slot: body",
     "        }",
     "        appearance {",
-    "            staticId: p1-hero",
-    "            template: @/standard",
-    "            templateOptions: [",
-    "                #DEFAULT#",
-    "                t-Region--noPadding",
-    "            ]",
+    "            template: @/blank-with-attributes",
+    "            templateOptions: #DEFAULT#",
     "        }",
     "    )",
     "",
-    "    region start (",
-    "        name First steps",
+    "    region first-steps (",
+    "        name: First steps",
     "        type: staticContent",
     "        source {",
     "            htmlCode:",
@@ -113,7 +98,7 @@ function homePage(name: string, title: string): string {
     "                  </article>",
     '                  <article class="brand-card">',
     '                    <h2 class="brand-card-title">Pass the gates</h2>',
-    '                    <p class="brand-card-body">apex_lint for the static rules, apex_validate for the compiler, apex_deploy for a previewed import.</p>',
+    '                    <p class="brand-card-body">apex_lint for the static and inventory rules, apex_validate for the compiler, apex_deploy for a previewed import.</p>',
     "                  </article>",
     "                </div>",
     `                ${FENCE}`,
@@ -123,150 +108,8 @@ function homePage(name: string, title: string): string {
     "            slot: body",
     "        }",
     "        appearance {",
-    "            staticId: p1-first-steps",
-    "            template: @/standard",
-    "            templateOptions: [",
-    "                #DEFAULT#",
-    "                t-Region--noPadding",
-    "            ]",
-    "        }",
-    "    )",
-    ")",
-    "",
-  ].join("\n");
-}
-
-function loginPage(title: string): string {
-  return [
-    "page 9999 (",
-    "    name: Login Page",
-    "    alias: LOGIN",
-    `    title: ${title} - Sign In`,
-    "    appearance {",
-    "        pageTemplate: @/login",
-    "        templateOptions: #DEFAULT#",
-    "    }",
-    "    navigation {",
-    "        warnOnUnsavedChanges: false",
-    "    }",
-    "    security {",
-    "        authentication: public",
-    "        formAutoComplete: false",
-    "    }",
-    "",
-    "    region login-region (",
-    "        name Sign in",
-    "        type: staticContent",
-    "        layout {",
-    "            sequence: 10",
-    "            slot: contentBody",
-    "        }",
-    "        appearance {",
-    "            staticId: p9999-login-region",
-    "            template: @/login",
+    "            template: @/blank-with-attributes",
     "            templateOptions: #DEFAULT#",
-    "        }",
-    "        settings {",
-    "            outputAs: text",
-    "        }",
-    "    )",
-    "",
-    "    pageItem P9999_USERNAME (",
-    "        type: textField",
-    "        label {",
-    "            label: Username",
-    "            alignment: right",
-    "        }",
-    "        settings {",
-    "            trimSpaces: none",
-    "        }",
-    "        layout {",
-    "            sequence: 10",
-    "            region: @login-region",
-    "            slot: regionBody",
-    "            alignment: left",
-    "        }",
-    "        appearance {",
-    "            staticId: p9999-username",
-    "            template: @/hidden",
-    "            templateOptions: #DEFAULT#",
-    "            icon: fa-user",
-    "            width: 40",
-    "            valuePlaceholder: Username",
-    "        }",
-    "        validation {",
-    "            maxLength: 100",
-    "        }",
-    "        sessionState {",
-    "            storage: request",
-    "        }",
-    "    )",
-    "",
-    "    pageItem P9999_PASSWORD (",
-    "        type: password",
-    "        label {",
-    "            label: Password",
-    "            alignment: right",
-    "        }",
-    "        layout {",
-    "            sequence: 20",
-    "            region: @login-region",
-    "            slot: regionBody",
-    "            alignment: left",
-    "        }",
-    "        appearance {",
-    "            staticId: p9999-password",
-    "            template: @/hidden",
-    "            templateOptions: #DEFAULT#",
-    "            icon: fa-key",
-    "            width: 40",
-    "            valuePlaceholder: Password",
-    "        }",
-    "        validation {",
-    "            maxLength: 100",
-    "        }",
-    "        sessionState {",
-    "            storage: request",
-    "        }",
-    "    )",
-    "",
-    "    button login (",
-    "        buttonName: LOGIN",
-    "        label: Sign In",
-    "        layout {",
-    "            sequence: 30",
-    "            region: @login-region",
-    "            slot: next",
-    "        }",
-    "        appearance {",
-    "            staticId: p9999-login-button",
-    "            buttonTemplate: @/text-with-icon",
-    "            hot: true",
-    "            templateOptions: [",
-    "                #DEFAULT#",
-    "                t-Button--iconLeft",
-    "            ]",
-    "            icon: fa-sign-in",
-    "        }",
-    "        behavior {",
-    "            warnOnUnsavedChanges: doNotCheck",
-    "        }",
-    "    )",
-    "",
-    "    process login (",
-    "        name: Login",
-    "        type: executeCode",
-    "        source {",
-    "            plsqlCode:",
-    `                ${FENCE}plsql`,
-    "                apex_authentication.login(",
-    "                    p_username => :P9999_USERNAME,",
-    "                    p_password => :P9999_PASSWORD",
-    "                );",
-    `                ${FENCE}`,
-    "        }",
-    "        execution {",
-    "            sequence: 10",
     "        }",
     "    )",
     ")",
@@ -583,49 +426,117 @@ function requirementTemplate(title: string): string {
   ].join("\n");
 }
 
-function write(
-  root: string,
-  relative: string,
-  content: string,
-  force: boolean,
-  result: ScaffoldResult,
-): void {
-  const target = path.join(root, relative);
-  if (fs.existsSync(target) && !force) {
-    result.skipped.push(relative);
-    return;
+function copyTree(source: string, target: string, base: string, force: boolean, result: ScaffoldResult): void {
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name);
+    const to = path.join(target, entry.name);
+    if (entry.isDirectory()) {
+      copyTree(from, to, base, force, result);
+      continue;
+    }
+    const relative = path.relative(base, to).split(path.sep).join("/");
+    if (fs.existsSync(to) && !force) {
+      result.skipped.push(relative);
+      continue;
+    }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    result.created.push(relative);
   }
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, content, { encoding: "utf8" });
-  result.created.push(relative);
 }
 
+function write(root: string, relative: string, content: string, result: ScaffoldResult): void {
+  const target = path.join(root, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, content, { encoding: "utf8" });
+  if (!result.created.includes(relative)) result.created.push(relative);
+  result.skipped = result.skipped.filter((entry) => entry !== relative);
+}
+
+/** Rename the template's identity (example-0) to the new app's. */
+function rebrandText(text: string, name: string, title: string): string {
+  return text
+    .replace(/^app EXAMPLE-0 \(/m, `app ${identifier(name)} (`)
+    .replace(/^(\s*)name: example-0$/gm, `$1name: ${title}`)
+    .replace(/^(\s*)text: example-0$/gm, `$1text: ${title}`)
+    .replace(/^(\s*)staticValue: example-0$/gm, `$1staticValue: ${title}`)
+    .replace(/^(\s*)title: example-0 - Log In$/gm, `$1title: ${title} - Sign In`)
+    .replace(/^(\s*)region example-0 \(/gm, "$1region app-identity (");
+}
+
+function addBrandCss(application: string): string {
+  if (/#APP_FILES#css\/brand\.css/.test(application)) return application;
+  const block = [
+    "    css {",
+    "        fileUrls: #APP_FILES#css/brand.css?v=#APP_VERSION#",
+    "    }",
+  ].join("\n");
+  // Insert before the runtime group, which every template has.
+  return application.replace(/^    runtime \{/m, `${block}\n    runtime {`);
+}
+
+const BRAND_FILE = [
+  'file "css/brand.css" (',
+  "    mimeType: text/css",
+  "    charSet: utf-8",
+  ")",
+  "",
+].join("\n");
+
+/** Layout: <directory>/app (the import tree) and <directory>/design (planning). */
 export function scaffoldApp(options: ScaffoldOptions): ScaffoldResult {
-  const appDir = path.resolve(options.directory);
-  const version = options.version ?? "26.2.0";
+  const projectDir = path.resolve(options.directory);
+  const appDir = path.join(projectDir, "app");
   const title = options.title ?? options.name;
   const force = options.force === true;
   const result: ScaffoldResult = { appDir, created: [], skipped: [] };
+  const skills = options.skills ?? findOracleSkills();
+  const release = options.version ?? "26.2";
+  const template = exampleAppDir(skills, release);
+  if (!template) {
+    result.problem = skills.available
+      ? `Oracle's skills have no example-0 template for APEX ${release}.`
+      : (skills.reason ?? "Oracle's APEXLang skills are not installed.");
+    return result;
+  }
+  result.template = template;
 
-  write(
-    appDir,
-    ".apex/apexlang.json",
-    `${JSON.stringify({ mmdVersion: version }, null, 2)}\n`,
-    force,
-    result,
-  );
-  write(appDir, "application.apx", applicationApk(options.name, title), force, result);
-  write(appDir, "pages/p00001-home.apx", homePage(options.name, title), force, result);
-  write(appDir, "pages/p09999-login.apx", loginPage(title), force, result);
-  write(
-    appDir,
-    "shared-components/static-files.apx",
-    `file "css/brand.css" (\n    mimeType: text/css\n    charSet: utf-8\n)\n`,
-    force,
-    result,
-  );
-  write(appDir, "shared-components/static-files/css/brand.css", BRAND_CSS, force, result);
-  write(appDir, "design/requirement.md", requirementTemplate(title), force, result);
+  const alreadyThere = fs.existsSync(path.join(appDir, "application.apx"));
+  if (alreadyThere && !force) {
+    result.problem = `${appDir} already holds an APEX app. Pass force to overwrite the scaffold files.`;
+    return result;
+  }
 
+  copyTree(template, appDir, appDir, force, result);
+  result.mmdVersion = (JSON.parse(fs.readFileSync(path.join(appDir, ".apex", "apexlang.json"), "utf8")) as {
+    mmdVersion: string;
+  }).mmdVersion;
+
+  // Identity: every .apx the template ships, not only application.apx.
+  for (const relative of result.created.filter((file) => file.endsWith(".apx"))) {
+    const file = path.join(appDir, relative);
+    const before = fs.readFileSync(file, "utf8");
+    const after = rebrandText(before, options.name, title);
+    if (after !== before) fs.writeFileSync(file, after, "utf8");
+  }
+
+  // Brand layer.
+  const applicationFile = path.join(appDir, "application.apx");
+  fs.writeFileSync(applicationFile, addBrandCss(fs.readFileSync(applicationFile, "utf8")), "utf8");
+  const staticFiles = path.join(appDir, "shared-components", "static-files.apx");
+  const registered = fs.existsSync(staticFiles) ? fs.readFileSync(staticFiles, "utf8") : "";
+  if (!registered.includes('file "css/brand.css"')) {
+    write(appDir, "shared-components/static-files.apx", `${registered.trimEnd()}\n\n${BRAND_FILE}`.trimStart(), result);
+  }
+  write(appDir, "shared-components/static-files/css/brand.css", BRAND_CSS, result);
+  write(appDir, "pages/p00001-home.apx", homePage(options.name, title), result);
+
+  // Planning files live beside the app, never inside the import tree.
+  const requirement = path.join(projectDir, "design", "requirement.md");
+  if (!fs.existsSync(requirement)) {
+    fs.mkdirSync(path.dirname(requirement), { recursive: true });
+    fs.writeFileSync(requirement, requirementTemplate(title), "utf8");
+    result.created.push("../design/requirement.md");
+  }
   return result;
 }

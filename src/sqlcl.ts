@@ -67,7 +67,7 @@ export function findSqlcl(startDir: string = process.cwd()): SqlclLocation {
   return {
     available: false,
     reason:
-      "SQLcl was not found. Install SQLcl 26.3+ and set SQLCL_BIN, or put sql on PATH. " +
+      "SQLcl was not found. Install SQLcl 26.1.2+ (needs Java 17+) and set SQLCL_BIN, or put sql on PATH. " +
       "`apex validate` needs no database connection, only SQLcl and a JDK.",
   };
 }
@@ -113,7 +113,7 @@ export function validateApp(appDir: string): SqlclRun & { bin?: string } {
     !result.ok ||
     /\bORA-\d{3,5}\b/.test(text) ||
     /\bFILE_IGNORED\b/.test(text) ||
-    /APEXlang Compile Errors/.test(text) ||
+    /APEXlang Compile Errors/i.test(text) ||
     /^\s*Type:\s*[A-Z_]+/m.test(text) ||
     /^\s*Error:/m.test(text) ||
     /Validation failed/i.test(text) ||
@@ -183,7 +183,7 @@ export function deployApp(
     !result.ok ||
     /\bORA-\d{3,5}\b/.test(text) ||
     /\bFILE_IGNORED\b/.test(text) ||
-    /APEXlang Compile Errors/.test(text) ||
+    /APEXlang Compile Errors/i.test(text) ||
     /^\s*Error:/m.test(text);
 
   return { ...result, ok: !failed, bin: location.bin, command };

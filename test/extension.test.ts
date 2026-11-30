@@ -72,24 +72,27 @@ async function handler(event: string, payload: unknown, callCtx: unknown = ctx) 
 }
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-apex-ext-"));
-const appDir = path.join(workDir, "demo-app");
+const projectDir = path.join(workDir, "demo-app");
+const appDir = path.join(projectDir, "app");
 
 await test("Pi loads the extension with no errors", () => {
   assert.deepEqual(loaded.errors.map((entry) => entry.error), []);
   assert.ok(extension, "no extension loaded");
 });
 
-await test("registers the six tools and two commands", () => {
+await test("registers the seven tools and three commands", () => {
   const tools = [...extension.tools.keys()].sort();
   assert.deepEqual(tools, [
     "apex_deploy",
+    "apex_example",
     "apex_inspect",
     "apex_lint",
     "apex_patterns",
     "apex_scaffold",
     "apex_validate",
   ]);
-  assert.deepEqual([...extension.commands.keys()].sort(), ["apex-lint", "apex-status"]);
+  assert.deepEqual([...extension.commands.keys()].sort(), ["apex-lint", "apex-setup", "apex-status"]);
+  assert.ok((extension.handlers.get("resources_discover") ?? []).length > 0);
   assert.ok((extension.handlers.get("tool_call") ?? []).length > 0);
   assert.ok((extension.handlers.get("tool_execution_end") ?? []).length > 0);
 });
@@ -98,10 +101,12 @@ await test("apex_scaffold writes a tree that passes the gate", async () => {
   const output = await run("apex_scaffold", {
     name: "demo-app",
     title: "Demo App",
-    directory: appDir,
+    directory: projectDir,
   });
   assert.match(output, /APEX SCAFFOLD/);
+  assert.match(output, /Oracle example-0/);
   assert.match(output, /APEX LINT {2}PASS/);
+  assert.match(output, /oracle inventory 26\.2: PASS/);
   assert.ok(fs.existsSync(path.join(appDir, "pages", "p00001-home.apx")));
   assert.ok(fs.existsSync(path.join(appDir, "shared-components/static-files/css/brand.css")));
 });
@@ -109,25 +114,44 @@ await test("apex_scaffold writes a tree that passes the gate", async () => {
 await test("apex_lint reports a clean tree as PASS", async () => {
   const output = await run("apex_lint", { path: appDir });
   assert.match(output, /^APEX LINT {2}PASS/m);
-  assert.match(output, /not a compile check/);
+  assert.match(output, /This is not a compile/);
 });
 
 await test("apex_inspect summarises pages and version", async () => {
   const output = await run("apex_inspect", { path: appDir });
-  assert.match(output, /APEX PROJECT {2}demo-app/);
-  assert.match(output, /26\.2\.0 \(locked\)/);
+  assert.match(output, /APEX PROJECT {2}app/);
+  assert.match(output, /26\.2\.0\+\d+ \(locked\)/);
+  assert.match(output, /inventory 26\.2 PASS/);
   assert.match(output, /1 HOME/);
   assert.match(output, /9999 LOGIN/);
 });
 
 await test("apex_patterns lists then loads one pattern", async () => {
   const list = await run("apex_patterns", {});
-  assert.match(list, /region-report/);
-  const one = await run("apex_patterns", { name: "region-report" });
-  assert.match(one, /interactiveReport/);
-  assert.ok(!one.includes("app-shell"), "loaded more than one pattern");
+  assert.match(list, /kpi-row/);
+  assert.match(list, /apex_example/);
+  const one = await run("apex_patterns", { name: "kpi-row" });
+  assert.match(one, /brand-kpi-grid/);
+  assert.ok(!one.includes("## hero"), "loaded more than one pattern");
   const missing = await run("apex_patterns", { name: "nope" });
   assert.match(missing, /Unknown pattern/);
+});
+
+await test("Oracle's skills are offered to Pi through resources_discover", async () => {
+  const result = (await handler("resources_discover", { cwd: workDir, reason: "startup" })) as {
+    skillPaths?: string[];
+  };
+  assert.ok(result?.skillPaths?.length === 1, "no skill path returned");
+  assert.ok(fs.existsSync(path.join(result.skillPaths![0], "apexlang-router", "SKILL.md")));
+});
+
+await test("apex_example cuts one real Oracle block for the app's release", async () => {
+  const output = await run("apex_example", { component: "region", type: "interactiveReport", path: appDir });
+  assert.match(output, /APEX EXAMPLE {2}region interactiveReport/);
+  assert.match(output, /oracle\/skills example-\d\/pages\//);
+  assert.match(output, /type: interactiveReport/);
+  const none = await run("apex_example", { component: "region", type: "fancyGrid", path: appDir });
+  assert.match(none, /NONE/);
 });
 
 await test("apex_validate refuses to claim a pass without SQLcl", async () => {
@@ -204,7 +228,7 @@ await test("bash import and destructive SQL are blocked", async () => {
 });
 
 await test("a draft design blocks .apx writes", async () => {
-  const design = path.join(appDir, "design", "application-design.md");
+  const design = path.join(projectDir, "design", "application-design.md");
   fs.mkdirSync(path.dirname(design), { recursive: true });
   fs.writeFileSync(design, "# Design\n\nStatus: DRAFT\n");
   const target = path.join(appDir, "pages", "p00001-home.apx");
