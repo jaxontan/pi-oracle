@@ -37,9 +37,10 @@ release's syntax.
 - One property per line. Groups are `name {` with no colon; object properties
   are `name: {`; arrays are `name: [` with one value per line.
 - Components are `type identifier (` and close with `)` on its own line.
-- The identifier **is** the static ID (`region orders-report (`). There is no
-  `staticId:` property on regions, items, or buttons. Keep identifiers
-  kebab-case and never rename them after other code refers to them.
+- The identifier supplies the static ID (`region orders-report (`). Oracle's
+  exports never write `staticId:` for regions; the inventory documents it only
+  under `advanced { }`, never under `appearance`. Keep identifiers kebab-case
+  and never rename them after other code refers to them.
 - Multi-line code is a fenced block one level under the property:
 
   ````apx
