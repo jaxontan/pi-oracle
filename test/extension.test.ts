@@ -22,6 +22,12 @@ async function test(name: string, fn: () => Promise<void> | void): Promise<void>
   } catch (error) {
     failures += 1;
     console.log(`FAIL ${name}`);
+    // On GitHub Actions, also raise an annotation: annotations are readable
+    // without signing in, the raw log is not.
+    if (process.env.GITHUB_ACTIONS) {
+      const detail = String((error as Error).message ?? error).replace(/\r?\n/g, "%0A").slice(0, 1500);
+      console.log(`::error title=${name.replace(/[:,]/g, " ")}::${detail}`);
+    }
     console.log(`     ${(error as Error).message.split("\n")[0]}`);
   }
 }
