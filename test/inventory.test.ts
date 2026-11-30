@@ -98,6 +98,10 @@ for (const release of releases) {
     assert.match(app, /^app TIME_OFF \(/);
     assert.match(app, /#APP_FILES#css\/brand\.css/);
     assert.ok(!/example-0/.test(app), "template identity leaked into application.apx");
+    const login = fs.readFileSync(path.join(result.appDir, "pages", "p09999-login.apx"), "utf8");
+    assert.match(login, /region app-identity \(/);
+    assert.match(login, /region: @app-identity/);
+    assert.ok(!/@example-0\b/.test(login), "template region reference was not rebranded");
     assert.ok(fs.existsSync(path.join(root, "design", "requirement.md")), "requirement.md missing");
     assert.ok(!fs.existsSync(path.join(result.appDir, "design")), "planning files must stay out of the import tree");
     fs.rmSync(root, { recursive: true, force: true });

@@ -461,7 +461,8 @@ function rebrandText(text: string, name: string, title: string): string {
     .replace(/^(\s*)text: example-0$/gm, `$1text: ${title}`)
     .replace(/^(\s*)staticValue: example-0$/gm, `$1staticValue: ${title}`)
     .replace(/^(\s*)title: example-0 - Log In$/gm, `$1title: ${title} - Sign In`)
-    .replace(/^(\s*)region example-0 \(/gm, "$1region app-identity (");
+    .replace(/^(\s*)region example-0 \(/gm, "$1region app-identity (")
+    .replace(/@example-0\b/g, "@app-identity");
 }
 
 function addBrandCss(application: string): string {
