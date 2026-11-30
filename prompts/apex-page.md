@@ -11,10 +11,12 @@ Change the APEX app here: $@
 2. If this adds a page, a rule, a role, or changes the look, update
    `design/application-design.md` first and confirm. Single-component changes
    need no approval stop.
-3. `apex_patterns` for the exact region kind you need. Follow the pattern's
-   indentation and reference spelling.
-4. Native components, brand classes, no inline style or hex in `.apx`. Every
-   interactive region gets a `staticId`. Every data region gets an empty state.
+3. `apex_example` for each component kind you need (component + type), and
+   `apex_patterns` for brand regions. Follow the block's indentation and
+   reference spelling; rename identifiers to this app's.
+4. Native components, brand classes, no inline style or hex in `.apx`. The
+   region identifier is its static ID: make it kebab-case and stable. Every data
+   region gets an empty state.
 5. `apex_lint`, then `apex_validate`. Fix findings immediately; the gate already
    pushed them into context.
 6. Update the trace row to `DONE file:line` or `NOT DONE: reason`.

@@ -5,3 +5,6 @@ swiftjob/
 probe/
 fix_apx*.py
 smoke_test.py
+vendor/
+test-output.txt
+compile-output.txt

@@ -1,13 +1,13 @@
 // Shared APEX actions.
 //
-// This module has no Pi imports. The Pi extension and the MCP server (used by
-// Qwen Code and any other MCP host) call the same functions, so the gate, the
-// report format, and the wording can never drift between hosts.
+// This module has no Pi imports, so the engine stays testable on its own and
+// could be wrapped by another host later without a second implementation.
 
 import path from "node:path";
 
 import { formatReport, lintApp, readApxVersion, resolveAppDir } from "./lint.ts";
-import { listPatterns, renderPattern } from "./patterns.ts";
+import { findOracleSkills, supportedReleases } from "./oracle.ts";
+import { findExample, listPatterns, renderPattern } from "./patterns.ts";
 import { scaffoldApp } from "./scaffold.ts";
 import { findSqlcl, importSql, validateApp } from "./sqlcl.ts";
 
@@ -35,10 +35,19 @@ export function resolveTarget(requested?: string): { dir: string; problem?: stri
 export function versionLine(appDir: string): string {
   const version = readApxVersion(appDir);
   if (!version) return "no version lock (.apex/apexlang.json missing)";
-  const supported = /^26\.(1|2)/.test(version);
-  return supported
+  const releases = supportedReleases(findOracleSkills());
+  if (releases.length === 0) return `${version} (locked; Oracle skills not installed, release not checked)`;
+  const release = /^(\d+\.\d+)/.exec(version)?.[1] ?? version;
+  return releases.includes(release)
     ? `${version} (locked)`
-    : `${version} (UNSUPPORTED: this pack targets 26.1 and 26.2)`;
+    : `${version} (UNSUPPORTED: installed Oracle skills cover ${releases.join(", ")}; do not substitute another release)`;
+}
+
+export function skillsLine(): string {
+  const skills = findOracleSkills();
+  return skills.available
+    ? `${skills.apexDir} (via ${skills.source}; releases ${supportedReleases(skills).join(", ")})`
+    : `MISSING - ${skills.reason}`;
 }
 
 export function inspectApp(requested?: string): string {
@@ -61,9 +70,12 @@ export function inspectApp(requested?: string): string {
     `pages    ${pages}`,
     `apx      ${report.apxFiles} file(s), ${report.pages.reduce((total, page) => total + page.regions, 0)} region(s)`,
     `brand    ${report.brandCss ?? "missing - app renders as stock Universal Theme"} (${report.tokens.length} token(s))`,
+    `oracle   ${skillsLine()}`,
+    `inventory ${report.inventory.status === "checked" ? `${report.inventory.version} ${report.inventory.errors === 0 ? "PASS" : `FAIL (${report.inventory.errors})`}` : "NOT CHECKED"}`,
     `gate     ${report.errors === 0 ? "PASS" : "FAIL"} static, ${report.score}/100 ${report.grade}`,
+    `compiler ${findSqlcl(dir).available ? "SQLcl found - apex_validate can compile" : "no SQLcl - compile happens in CI or on a machine with SQLcl"}`,
     "",
-    "next     apex_patterns to load one proven snippet, apex_lint before edits, apex_validate before claiming it builds",
+    "next     apex_example for a real Oracle block, apex_patterns for a brand region, apex_validate before claiming it builds",
   ];
   return lines.join("\n");
 }
@@ -88,9 +100,11 @@ export function validateTree(requested?: string): string {
       staticLine,
       `compiler ${location.reason ?? "SQLcl not found."}`,
       "",
-      "VERDICT  NOT VERIFIED. The app may still be correct, but nothing here observed a compile.",
-      "Do not tell the user the tree builds. Either install SQLcl 26.3+ and set SQLCL_BIN,",
-      "or hand over the app tree and say the compiler run is pending.",
+      `inventory ${report.inventory.status === "checked" ? `${report.inventory.version} ${report.inventory.errors === 0 ? "PASS" : "FAIL"}` : "NOT CHECKED"} (structure only, not a compile)`,
+      "",
+      "VERDICT  NOT VERIFIED. Nothing here observed a compile.",
+      "Do not tell the user the tree builds. Options: install SQLcl 26.1.2+ and set SQLCL_BIN,",
+      "or push the branch and let the `compile` GitHub Actions job run apex validate.",
     ].join("\n");
   }
 
@@ -109,9 +123,16 @@ export function validateTree(requested?: string): string {
 export function patternsText(name?: string): string {
   if (!name) {
     const list = listPatterns()
-      .map((pattern) => `${pattern.name.padEnd(20)} ${pattern.summary}`)
+      .map((pattern) => `${pattern.name.padEnd(14)} ${pattern.summary}`)
       .join("\n");
-    return `APEX PATTERNS\n${list}\n\nCall apex_patterns with one name to load it.`;
+    return [
+      "APEX FORGE BRAND PATTERNS",
+      list,
+      "",
+      "Call apex_patterns with one name to load it. For anything else (reports, forms, items,",
+      "buttons, processes, LOVs, authorizations) call apex_example: it cuts a real block from",
+      "Oracle's example apps for this app's release.",
+    ].join("\n");
   }
   const body = renderPattern(name);
   if (body) return body;
@@ -119,6 +140,32 @@ export function patternsText(name?: string): string {
     .map((pattern) => pattern.name)
     .join(", ");
   return `Unknown pattern "${name}". Available: ${names}.`;
+}
+
+export function exampleText(query: {
+  component: string;
+  type?: string;
+  contains?: string;
+  path?: string;
+}): string {
+  const skills = findOracleSkills();
+  if (!skills.available) return `APEX EXAMPLE  UNAVAILABLE\n${skills.reason}`;
+  const { dir, problem } = resolveTarget(query.path);
+  const version = (!problem && readApxVersion(dir)) || "26.2";
+  const hit = findExample(skills, version, query);
+  if (typeof hit === "string") return `APEX EXAMPLE  NONE\n${hit}`;
+  return [
+    `APEX EXAMPLE  ${query.component}${query.type ? ` ${query.type}` : ""}  (APEX ${version}, ${hit.totalMatches} match(es))`,
+    `source   oracle/skills ${hit.file}:${hit.line}`,
+    "",
+    "```apx",
+    hit.text,
+    "```",
+    hit.truncated ? "(truncated - read the source file for the rest)" : "",
+    "Rename identifiers, items, tables, and @references to this app's; keep the structure.",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
 }
 
 export interface ScaffoldRequest {
@@ -136,10 +183,7 @@ export function scaffoldTree(options: ScaffoldRequest): string {
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(slug)) {
     return `Invalid name "${options.name}". Use lowercase letters, digits, and hyphens, starting with a letter.`;
   }
-  const version = options.version ?? "26.2.0";
-  if (!/^26\.(1|2)(\.|$)/.test(version)) {
-    return `Unsupported version "${version}". This pack carries patterns for 26.1 and 26.2 only; pick one of those.`;
-  }
+  const version = options.version ?? "26.2";
   const target = options.directory
     ? path.resolve(options.directory)
     : path.join(options.baseDir ?? process.cwd(), slug);
@@ -151,12 +195,13 @@ export function scaffoldTree(options: ScaffoldRequest): string {
     version,
     force: options.force === true,
   });
+  if (result.problem) return `APEX SCAFFOLD  REFUSED\n${result.problem}`;
   const report = lintApp(result.appDir);
   return [
     `APEX SCAFFOLD  ${result.appDir}`,
-    `created  ${result.created.length ? result.created.join(", ") : "none"}`,
-    `skipped  ${result.skipped.length ? `${result.skipped.join(", ")} (already present; pass force to overwrite)` : "none"}`,
-    `version  ${version}`,
+    `base     Oracle example-0 (${result.mmdVersion}), compile-proven by Oracle`,
+    `layered  application.apx identity + css, pages/p00001-home.apx, brand.css, ../design/requirement.md`,
+    `files    ${result.created.length} created${result.skipped.length ? `, ${result.skipped.length} skipped (pass force to overwrite)` : ""}`,
     "",
     formatReport(report),
     "",

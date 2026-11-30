@@ -12,10 +12,12 @@ on rediscovering APEXLang.
 ## 1. Establish the target (one call)
 
 Call `apex_inspect`. It tells you the app directory, the version lock, the pages,
-and the current gate score. If there is no app, call `apex_scaffold`.
+whether Oracle's skills are installed, and the current gate score. If there is
+no app, call `apex_scaffold` (it starts from Oracle's own starter app). If
+Oracle's skills are missing, ask the user to run `/apex-setup`.
 
-- Version lock is authoritative. 26.1 and 26.2 only. If the lock says anything
-  else, stop and say so; do not mix inventories.
+- Version lock is authoritative. Only releases Oracle's installed skills cover
+  (26.1 and 26.2 today). Anything else: stop and say so; do not mix inventories.
 - Never create or relocate an app tree silently. If `apex_inspect` cannot find
   one, ask for the path or scaffold a new one with the user's name.
 
@@ -47,8 +49,9 @@ that adds a page, a rule, a role, or changes the look does.
    `skills/apex-plsql/SKILL.md`. Rules go in the package; pages call the package.
 2. **Shared layer** - `shared-components/static-files.apx` registers
    `css/brand.css`; `application.apx` loads it. One stylesheet, one place.
-3. **Pages** - load only the pattern you need with `apex_patterns`, then write
-   the page. Never paste several patterns together and hope.
+3. **Pages** - one `apex_example` call per component kind (a real block from
+   Oracle's example apps for this release), `apex_patterns` for brand regions.
+   Never paste several blocks together and hope.
 4. **Shared components** - LOVs, lists, authorizations, breadcrumbs, only when a
    page actually references them.
 
@@ -59,7 +62,7 @@ and `Out-File` often do not.
 
 | # | Gate | Tool | Passing looks like |
 | --- | --- | --- | --- |
-| 1 | Static | `apex_lint` | `PASS`, zero errors. Warnings are debt you justify or fix. |
+| 1 | Static + Oracle inventory | `apex_lint` | `PASS`, zero errors, `oracle inventory ... PASS`. |
 | 2 | Compiler | `apex_validate` | `PASS` from SQLcl `apex validate`, no `ORA-`, no `FILE_IGNORED`. |
 | 3 | Deploy preview | `apex_deploy` (default) | Prints the exact import SQL, executes nothing. |
 | 4 | Import | `apex_deploy` with `whatIf:false` | Only after the user approves the named target. |
@@ -75,7 +78,7 @@ user instead of softening it.
 ## 5. Spend context like it costs money
 
 - `apex_inspect` once, then work from the report. Do not read a whole app tree.
-- `apex_patterns` gives you one snippet of ~40 lines. Loading a syntax dump to
+- `apex_example` and `apex_patterns` give you one block. Loading a syntax dump to
   find one shape costs ten times more for the same result.
 - Read narrowly: `grep` for the region token, then read a 60-line window.
 - Never re-read a file you just wrote. Your edit already contains the content.

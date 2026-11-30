@@ -1,122 +1,101 @@
 ---
 name: apexlang
-description: Write and repair Oracle APEXLang (.apx) for APEX 26.1 and 26.2. Use when creating a page, region, report, form, item, button, process, or shared component, when an apex validate run fails, or when a tree must be restructured. Holds the file map, format rules, and error triage; load snippets with the apex_patterns tool.
+description: Write and repair Oracle APEXLang (.apx) with the APEX Forge tools. Use when creating or changing a page, region, report, form, item, button, process, or shared component, or when apex_lint or apex validate fails. Routes syntax questions to Oracle's apexlang skills and real example blocks; holds the traps and the error triage.
 ---
 
-# APEXLang
+# APEXLang with APEX Forge
 
-APEXLang is a declarative tree that SQLcl compiles and imports. It is not free
-prose: container names, reference spelling, and indentation are load-bearing.
+Oracle owns the language. Its skills (installed by `/apex-setup`) are the
+source of truth for syntax:
 
-## 1. Version lock, first
+- `apexlang-router` picks the release from `.apex/apexlang.json` (`mmdVersion`).
+- `apexlang-MAJOR-MINOR-inventory` documents every component, group, property,
+  and enum value for that release.
+- `apexlang-MAJOR-MINOR-example-applications` holds three complete, real apps.
 
-Read `.apex/apexlang.json` (`mmdVersion`). `26.1.x` and `26.2.x` are supported;
-anything else stops the task. Never mix a 26.1 component list with a 26.2 tree.
+Do not read those trees wholesale. Use the tools, which read them for you:
 
-## 2. File map
+| Need | Call |
+| --- | --- |
+| Where am I, which release, is the gate green | `apex_inspect` |
+| The real shape of a component | `apex_example` component=region type=interactiveReport |
+| A designed brand region (hero, KPI, cards, empty state) | `apex_patterns` |
+| Is every type, group, property, enum documented | `apex_lint` (runs after every `.apx` write) |
+| Does it compile | `apex_validate` (SQLcl) or the CI `compile` job |
 
-```text
-app/
-├── .apex/apexlang.json          version lock
-├── application.apx              name, navigation, css, error handling
-├── page-groups.apx              navigation groups
-├── pages/p00001-home.apx        one file per page, number in the name
-├── pages/p09999-login.apx       login page
-├── shared-components/           static-files.apx, lists, lovs, authorizations, themes
-└── supporting-objects/          export/install manifests
-```
+If `apex_example` has no block for what you need, open the single matching
+inventory document (for example `assets/app/page/region/region.md`) and nothing more.
 
-Rules that survive contact with the compiler:
+## 1. Release lock
 
-- File `p00002-x.apx` must declare `page 2 (`. Mismatch is a hard error.
-- Publish only runtime artifacts. No templates, no scaffolds, no notes.
-- One concern per file. A 1500-line page is a design failure, not a syntax one.
+Read `mmdVersion` once. Match major.minor to the inventory. If Oracle's skills
+have no inventory for that release, stop and say so. Never borrow another
+release's syntax.
 
-## 3. Format contract
+## 2. Shape rules the compiler enforces
 
-- UTF-8 **without BOM**. A BOM becomes source text and produces a bogus error.
-- **LF** endings only. CRLF yields token errors at unrelated positions.
-- Indent 4 spaces per level. Code fences (` ```plsql `) sit one level under the
-  property and their body one level further.
-- `#DEFAULT#` is a template option token, not a colour. Brand hex never appears
-  in `.apx`.
+- One property per line. Groups are `name {` with no colon; object properties
+  are `name: {`; arrays are `name: [` with one value per line.
+- Components are `type identifier (` and close with `)` on its own line.
+- The identifier supplies the static ID (`region orders-report (`). Oracle's
+  exports never write `staticId:` for regions; the inventory documents it only
+  under `advanced { }`, never under `appearance`. Keep identifiers kebab-case
+  and never rename them after other code refers to them.
+- Multi-line code is a fenced block one level under the property:
 
-`apex_lint` checks all of this on every write. If it reports `line-endings` or
-`bom`, fix the file bytes, not the parser.
+  ````apx
+  sqlQuery:
+      ```sql
+      select ...
+      ```
+  ````
 
-## 4. Containers and nesting
+- UTF-8 without BOM, LF endings. CRLF and BOM produce token errors at
+  unrelated lines; `apex_lint` reports them as `line-endings` and `bom`.
+- `pages/p00002-x.apx` must declare `page 2 (`.
+- Theme templates are `@/standard`, `@/hero`, `@/blank-with-attributes`. App
+  components are `@my-list`, `@administration-rights`. Copy, do not invent.
 
-```text
-app <ID> (
-  page <n> (
-    region <token> (
-      pageItem P<n>_<NAME> ( ... )
-      column <NAME> ( ... )
-      button <token> ( ... )
-      process <token> ( ... )
-    )
-  )
-)
-```
+## 3. APEX Forge house rules (on top of Oracle's)
 
-- `region`, `pageItem`, `button`, `process` tokens are lowercase kebab-case and
-  are what `@token` references resolve to.
-- `layout { region: @token }` binds an item or button to its region.
-- `layout { slot: ... }`: `body` for page regions, `regionBody` for items inside
-  a region, `next` for the button row, `breadcrumbBar` for actions next to the
-  breadcrumb.
-- `sequence` orders siblings. Gaps of 10 leave room to insert.
+- No inline `style=`, `onclick=`, `javascript:` links, or hex colours in `.apx`.
+  Colour lives in `brand.css`; behaviour lives in buttons, processes, and
+  Dynamic Actions.
+- Every page has an `alias`.
+- No hard-coded statistics in markup; bind them to page items.
 
-## 5. Templates and options
-
-- Reference templates as `@/standard`, `@/login`, `@/buttons-container`,
-  `@/breadcrumb`, `@/text-with-icon`. Copy the exact spelling from the target
-  export; do not invent a template name.
-- Every template option must belong to that template. `t-Region--noPadding`,
-  `t-Report--stretch`, `t-Report--rowHighlight`, `t-Button--iconLeft` are
-  observed in working 26.x exports. If you cannot point to an export or the
-  version inventory for an option, do not write it.
-- `staticId` belongs under `appearance`. Kebab-case, semantic, permanent.
-
-## 6. Substitution and binding
+## 4. Substitution and binding
 
 - Static HTML: `&P2_DAYS.`, `&APP_ID.`, `&SESSION.` with the trailing dot.
 - PL/SQL: bind variables `:P2_DAYS`, `:APP_USER`. Never concatenate an item into
-  SQL. Concatenation is both a compile risk and an injection.
-- `f?p=&APP_ID.:<page>:&SESSION.` for links inside markup; prefer a real button
-  and a branch for anything that changes state.
+  SQL; that is both a compile risk and an injection.
 
-## 7. Report SQL
+## 5. Report SQL
 
-- Select only displayed columns.
-- Always bound the result: a `where` clause, a pagination type, or both.
-- Alias with `snake_case`; declare headings in the column block.
-- Format dates and numbers in SQL (`to_char`, `FM999G990D00`) rather than in the
-  page. The database is the single source of formatting truth.
-- Order deterministically. A report without `order by` shows a different screen
-  on every visit.
+- Select only displayed columns, always bound the result, alias in snake_case.
+- Format dates and numbers in SQL. Order deterministically.
 
-## 8. Error triage
+## 6. Error triage
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Token error at a line that looks fine | CRLF or BOM earlier in the file | Rewrite bytes as UTF-8/LF, re-run `apex_lint` |
-| `FILE_IGNORED` | File outside the published tree, or a stray file in `app/` | Move it out; only runtime artifacts belong in the tree |
-| Unresolved `@token` | Shared component not defined, or typo | Create the component or fix the reference |
-| `ORA-00904`, `ORA-00933` | Report SQL or a package reference is wrong | Test the query in SQLcl before importing |
-| `ORA-06550`, `PLS-00201` | Package does not exist or is not granted in the parsing schema | Deploy the database layer first |
-| Page number mismatch | File name and declaration disagree | Rename or renumber; then fix every link |
-| Import succeeds, page is blank | Region condition, authorization, or wrong slot | Check the runtime as a real user, not only the compiler |
+| `inv-property` / `inv-group` from `apex_lint` | Property in the wrong group, or invented | Follow the "did you mean" or the group named in the fix line |
+| `inv-component` | Invented component type | Use the inventory's `componentType` |
+| `apx-syntax` | Missing colon, inline group, unclosed block | Rewrite the shape per section 2 |
+| Token error at a line that looks fine | CRLF or BOM earlier in the file | Rewrite bytes as UTF-8/LF |
+| `FILE_IGNORED` | Stray file in the import tree | Move planning files to `../design` |
+| Unresolved `@reference` | Shared component missing or misspelt | Create it, or copy the exact name |
+| `ORA-06550`, `PLS-00201` | Package missing or not granted to the parsing schema | Deploy the database layer first |
+| Import succeeds, page is blank | Condition, authorization, or wrong slot | Open the page as a real user |
 
-`apex_validate` is the authority. A clean `apex_lint` plus no compiler run is
-still unverified.
+`apex_lint` PASS means the structure matches Oracle's documentation. It is not
+a compile. Only `apex validate` output may be reported as "compiles".
 
-## 9. Adding a page: the whole checklist
+## 7. Adding a page
 
-1. Pick the number and alias the requirement names. Do not renumber for convenience.
-2. `apex_patterns` for `page`, then the region kind you need.
-3. Add the region to the page file, `staticId` on anything interactive.
-4. Wire navigation (page attribute or list entry) and authorization.
-5. Write the empty state.
-6. `apex_lint`, then `apex_validate`.
-7. Update the trace row with `file:line`.
+1. Number and alias from the approved design.
+2. `apex_example` component=page, then one call per region kind you need.
+3. Brand regions from `apex_patterns`; everything else from `apex_example`.
+4. Navigation entry, authorization, empty state.
+5. `apex_lint` (automatic), then `apex_validate`.
+6. Update the trace row with `file:line`.

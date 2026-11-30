@@ -22,6 +22,12 @@ function test(name: string, fn: () => void): void {
   } catch (error) {
     failures += 1;
     console.log(`FAIL ${name}`);
+    // On GitHub Actions, also raise an annotation: annotations are readable
+    // without signing in, the raw log is not.
+    if (process.env.GITHUB_ACTIONS) {
+      const detail = String((error as Error).message ?? error).replace(/\r?\n/g, "%0A").slice(0, 1500);
+      console.log(`::error title=${name.replace(/[:,]/g, " ")}::${detail}`);
+    }
     console.log(`     ${(error as Error).message.split("\n")[0]}`);
   }
 }
@@ -31,8 +37,9 @@ const tempDirs: string[] = [];
 function freshApp(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-apex-"));
   tempDirs.push(root);
-  scaffoldApp({ directory: root, name: "time-off", title: "Time Off Portal" });
-  return root;
+  const result = scaffoldApp({ directory: root, name: "time-off", title: "Time Off Portal" });
+  if (result.problem) throw new Error(result.problem);
+  return result.appDir;
 }
 
 function pagePath(root: string, name: string): string {
@@ -44,9 +51,9 @@ test("scaffold produces a tree that passes the static gate", () => {
   const report = lintApp(root);
   assert.equal(report.errors, 0, JSON.stringify(report.findings, null, 2));
   assert.equal(report.warnings, 0, JSON.stringify(report.findings, null, 2));
-  assert.equal(report.pages.length, 2);
+  assert.equal(report.inventory.status, "checked", report.inventory.note);
   assert.deepEqual(
-    report.pages.map((page) => page.alias),
+    report.pages.filter((page) => page.number > 0).map((page) => page.alias),
     ["HOME", "LOGIN"],
   );
   assert.ok(report.tokens.length >= 12, `expected a token system, got ${report.tokens.length}`);
@@ -217,22 +224,10 @@ test("contrastRatio matches known WCAG values", () => {
   assert.equal(Number(contrastRatio("#ffffff", "#ffffff").toFixed(2)), 1);
 });
 
-test("pattern library exposes every documented pattern", () => {
+test("pattern library exposes the brand patterns only", () => {
   const names = listPatterns().map((pattern) => pattern.name);
-  for (const expected of [
-    "app-shell",
-    "page",
-    "region-static",
-    "region-report",
-    "form-item",
-    "button",
-    "process-plsql",
-    "kpi-row",
-    "empty-state",
-  ]) {
-    assert.ok(names.includes(expected), `missing pattern ${expected}`);
-  }
-  assert.match(renderPattern("region-report") ?? "", /interactiveReport/);
+  assert.deepEqual(names, ["hero", "kpi-row", "card-grid", "empty-state", "status-pill"]);
+  assert.match(renderPattern("kpi-row") ?? "", /brand-kpi-grid/);
   assert.equal(renderPattern("nope"), undefined);
 });
 
@@ -240,7 +235,8 @@ test("formatReport leads with the verdict", () => {
   const report = lintApp(freshApp());
   const output = formatReport(report);
   assert.match(output, /^APEX LINT {2}PASS/);
-  assert.match(output, /not a compile check/);
+  assert.match(output, /oracle inventory 26\.2: PASS/);
+  assert.match(output, /This is not a compile/);
 });
 
 for (const dir of tempDirs) {
